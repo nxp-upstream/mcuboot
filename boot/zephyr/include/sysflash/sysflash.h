@@ -79,11 +79,36 @@
                             FLASH_AREA_IMAGE_7_SLOTS
 #endif
 
+#if defined(CONFIG_MCUBOOT_BOOTLOADER_USES_HW_IMAGE_SWAP)
+/*
+ * Application side only. Implemented in zephyr/subsys/dfu/boot/mcuboot.c,
+ * returns the flash area ID of the slot the running image was booted from,
+ * or BOOT_INVALID_SLOT_ID on failure.
+ */
+uint8_t boot_fetch_active_slot_area_id(void);
+#endif
+
 static inline uint32_t __flash_area_ids_for_slot(int img, int slot)
 {
     static const int all_slots[] = {
         FOR_EACH_NONEMPTY_TERM(PARTITION_ID, (,), ALL_AVAILABLE_SLOTS)
     };
+
+    if (img < 0 || img >= MCUBOOT_IMAGE_NUMBER || slot < 0 || slot > 1) {
+        return -EINVAL; /* flash_area_open will fail on that */
+    }
+
+#if defined(CONFIG_MCUBOOT_BOOTLOADER_USES_HW_IMAGE_SWAP)
+    /*
+     * HW image swap only remaps image 0 (slot0/slot1). When the image runs
+     * from slot1, the running slot is treated as primary and slot0 as
+     * secondary, so the result matches boot_fetch_active_slot_area_id().
+     */
+    if (img == 0 && all_slots[1] == (int)boot_fetch_active_slot_area_id()) {
+        slot ^= 1;
+    }
+#endif
+
     return all_slots[img * 2 + slot];
 };
 
